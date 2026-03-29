@@ -1,0 +1,75 @@
+import osmnx as ox
+import networkx as nx
+import matplotlib.pyplot as plt
+
+# 1. COLETA DE DADOS - Coordenadas Exatas do UniFOA
+coords = (-22.49879, -44.03438) 
+
+try:
+    print(f"Iniciando processamento da rede de iluminação...")
+    # Buscamos a rede de ruas num raio de 1km
+    G_raw = ox.graph_from_point(coords, dist=1000, network_type='drive')
+    
+    # 2. MODELAGEM 
+    # Convertendo para grafo não-direcionado para permitir a Árvore Geradora Mínima
+    G = nx.Graph(G_raw) 
+
+    # 3. ALGORITMOS DE OTIMIZAÇÃO
+    
+    # A) Árvore Geradora Mínima (Algoritmo de Prim/Kruskal) para Redução de Cabos
+    agm = nx.minimum_spanning_tree(G, weight='length')
+
+    # B) Caminho Mínimo (Dijkstra) para Rota de Manutenção
+    # Escolhemos dois pontos distantes no mapa para simular um chamado de reparo
+    nodes = list(G.nodes())
+    origem, destino = nodes[0], nodes[-1]
+    rota_manutencao = nx.shortest_path(G, origem, destino, weight='length')
+    dist_manutencao = nx.shortest_path_length(G, origem, destino, weight='length')
+
+    # 4. CÁLCULOS E ANÁLISE 
+    dist_total_original = sum(d.get('length', 0) for u, v, d in G.edges(data=True))
+    dist_total_otimizada = sum(d.get('length', 0) for u, v, d in agm.edges(data=True))
+    economia = (1 - (dist_total_otimizada / dist_total_original)) * 100
+
+    print("\n" + "="*40)
+    print("      RELATÓRIO TÉCNICO DE IMPLEMENTAÇÃO")
+    print("="*40)
+    print(f"Vértices (Postes analisados): {len(G.nodes())}")
+    print(f"Extensão da rede original:    {dist_total_original:.2f} m")
+    print(f"Extensão da rede otimizada:  {dist_total_otimizada:.2f} m")
+    print(f"Economia total de cabos:     {economia:.2f} %")
+    print(f"Rota de manutenção exemplo:  {dist_manutencao:.2f} m")
+    print("="*40 + "\n")
+
+    # 5. VISUALIZAÇÃO PARA O ARTIGO 
+    fig, ax = ox.plot_graph(G_raw, node_size=0, edge_color='#444444', 
+                            edge_alpha=0.15, show=False, close=False, 
+                            figsize=(14, 10), bgcolor='white')
+
+    # Desenhando a rede otimizada (MST) em azul
+    for u, v, data in agm.edges(data=True):
+        if 'geometry' in data:
+            xs, ys = data['geometry'].xy
+            ax.plot(xs, ys, color='#0055ff', linewidth=2.5, alpha=0.9, label='Rede Otimizada')
+        else:
+            node_u = G_raw.nodes[u]
+            node_v = G_raw.nodes[v]
+            ax.plot([node_u['x'], node_v['x']], [node_u['y'], node_v['y']], 
+                    color='#0055ff', linewidth=2.5)
+
+    # Plotando a Rota de Manutenção (Dijkstra) em destaque vermelho/laranja
+    ox.plot_graph_route(G_raw, rota_manutencao, route_color='#ff3300', 
+                        route_linewidth=4, node_size=0, ax=ax, show=False, close=False)
+
+    plt.title(f"Otimização de Rede de Iluminação - Campus UniFOA\nAlgoritmo de Prim: {economia:.1f}% de economia | Rota Dijkstra em destaque", 
+              fontsize=14, pad=20)
+    
+    # Salvando a imagem final com DPI alto para garantir a qualidade no artigo impresso
+    plt.savefig("resultado_final_iluminacao.png", dpi=300, bbox_inches='tight')
+    print("✅ Processamento concluído!")
+    print("📸 Imagem 'resultado_final_iluminacao.png' gerada para o artigo.")
+    
+    plt.show()
+
+except Exception as e:
+    print(f"❌ Erro detectado: {e}")
